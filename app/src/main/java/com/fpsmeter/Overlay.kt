@@ -81,7 +81,7 @@ class Overlay(ctx: Context) {
         setPadding(px(12), px(7), px(12), px(7))
         background = GradientDrawable().apply {
             cornerRadius = px(14).toFloat()
-            setColor(0xD9050D1F.toInt())
+            setColor(0xD9020611.toInt())
             setStroke(px(1), 0x6638D6FF)
         }
         addView(head, wrap())

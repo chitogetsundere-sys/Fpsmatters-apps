@@ -1,5 +1,9 @@
 package com.fpsmeter
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -70,7 +74,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,10 +95,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 // Palet mengikuti ikon aplikasi: biru tua, cyan, dan putih kebiruan.
-val Bg = Color(0xFF050D1F)
-val Surf = Color(0xFF0C1A36)
-val Surf2 = Color(0xFF152A50)
-val Line = Color(0xFF1E3A68)
+val Bg = Color(0xFF020611)
+val Surf = Color(0xFF081226)
+val Surf2 = Color(0xFF0F1F3F)
+val Line = Color(0xFF16305A)
 val Ink = Color(0xFFEAF4FF)
 val Muted = Color(0xFF8CA3C7)
 val Accent = Color(0xFF38D6FF)
@@ -157,14 +160,54 @@ fun Theme(content: @Composable () -> Unit) = MaterialTheme(
 
 private class NavItem(val label: String, val icon: ImageVector)
 
+/** Konfirmasi resolusi global: kalau tidak dijawab dalam 15 detik, kembali ke resolusi sebelumnya. */
+@Composable
+private fun ResolutionGuard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val until by Resolution.pending.collectAsState()
+    LaunchedEffect(Unit) {
+        // Kalau app sempat mati atau dibuka ulang saat menunggu konfirmasi.
+        if (Resolution.pending.value == 0L) Resolution.pending.value = Resolution.pendingUntil(ctx)
+    }
+    if (until <= 0L) return
+    var left by remember(until) { mutableStateOf((Resolution.CONFIRM_MS / 1000).toInt()) }
+    var done by remember(until) { mutableStateOf(false) }
+    fun finish(keep: Boolean) {
+        if (done) return
+        done = true
+        scope.launch(Dispatchers.IO) { if (keep) Resolution.confirmGlobal(ctx) else Resolution.revertGlobal(ctx) }
+    }
+    LaunchedEffect(until) {
+        while (!done) {
+            val ms = until - System.currentTimeMillis()
+            if (ms <= 0) break
+            left = ((ms + 999) / 1000).toInt()
+            delay(200)
+        }
+        finish(false)
+    }
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = Surf,
+        title = { Text(tr("Simpan resolusi ini?", "Keep this resolution?")) },
+        text = {
+            Text(tr("Kembali otomatis dalam $left detik.", "Reverting automatically in $left seconds."))
+        },
+        confirmButton = { TextButton(enabled = !done, onClick = { finish(true) }) { Text(tr("Simpan", "Keep")) } },
+        dismissButton = { TextButton(enabled = !done, onClick = { finish(false) }) { Text(tr("Kembalikan", "Revert")) } }
+    )
+}
+
 private fun screenKey(tab: Int, open: Session?) =
     if (open != null) "detail:${open.file.name}" else "tab:$tab"
 
 @Composable
 fun App() {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     var open by remember { mutableStateOf<Session?>(null) }
     val ctx = LocalContext.current
+    ResolutionGuard()
     Surface(Modifier.fillMaxSize().systemBarsPadding(), color = Bg, contentColor = Ink) {
         Column {
             Row(
@@ -292,7 +335,7 @@ fun HomeTab() {
     LaunchedEffect(sh, running) {
         if (!running) repeat(10) {
             if (ShizukuBridge.isBound) {
-                withContext(Dispatchers.IO) { Thermal.restore(ctx) }
+                withContext(Dispatchers.IO) { Thermal.restore(ctx); Resolution.restoreGame(ctx) }
                 return@LaunchedEffect
             }
             delay(500)

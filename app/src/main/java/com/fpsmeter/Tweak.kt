@@ -19,7 +19,8 @@ object Tweak {
     /** Label tweak yang disimpan app ini, dicatat di rekaman. */
     fun label(c: Context, pkg: String): String =
         base(c, pkg) + (if (Thermal.enabled(c, pkg)) "+th" else "") +
-            (if (Focus.enabled(c, pkg)) "+focus" else "")
+            (if (Focus.enabled(c, pkg)) "+focus" else "") +
+            (Resolution.gamePct(c, pkg).let { if (it > 0) "+res$it" else "" })
 
     private fun base(c: Context, pkg: String): String = when {
         !applied(c, pkg) -> "off"
@@ -118,12 +119,14 @@ object Tweak {
     fun reset(c: Context, pkg: String): String {
         val hadThermal = Thermal.enabled(c, pkg)
         val hadFocus = Focus.enabled(c, pkg)
+        val hadRes = Resolution.gamePct(c, pkg) > 0
         Focus.setEnabled(c, pkg, false)
+        Resolution.setGamePct(c, pkg, 0)
         Thermal.setEnabled(c, pkg, false)
         if (!ShizukuBridge.isBound) return tr("Shizuku belum aktif.", "Shizuku is not active.")
-        if (!Monitor.running.value) Thermal.restore(c)
+        if (!Monitor.running.value) { Thermal.restore(c); Resolution.restoreGame(c) }
         val original = sp(c).getString("orig_$pkg", null)
-            ?: return if (hadThermal || hadFocus) tr("Sudah dikembalikan.", "Restored.")
+            ?: return if (hadThermal || hadFocus || hadRes) tr("Sudah dikembalikan.", "Restored.")
             else tr("Belum ada tweak untuk direset.", "No tweak to reset.")
         val mode = standardMode(pkg)
         if (!mode.ok) return fail(mode.text)

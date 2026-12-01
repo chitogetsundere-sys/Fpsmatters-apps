@@ -56,6 +56,7 @@ fun DisplayTab() {
     ) {
         OverlayPanel(cpuRec)
         RecordPanel(cpuRec) { cpuRec = it; OverlayCfg.setCpuRecord(ctx, it) }
+        ResolutionPanel()
         RefreshPanel()
     }
 }
@@ -209,6 +210,54 @@ private fun FlowingRow(mod: Modifier, content: @Composable () -> Unit) =
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) { content() }
+
+@Composable
+private fun ResolutionPanel() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tick by resumeTick.collectAsState()
+    val shizuku by ShizukuBridge.state.collectAsState()
+    val pend by Resolution.pending.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    val selected = remember(pend, tick, busy) { Resolution.globalPct(ctx) }
+    val now by produceState<String?>(null, tick, pend, busy, shizuku) {
+        value = withContext(Dispatchers.IO) { if (shizuku == ShizukuState.READY) Resolution.describe() else null }
+    }
+
+    fun choose(pct: Int) {
+        if (busy || pend > 0L || pct == selected) return
+        if (shizuku != ShizukuState.READY) {
+            msg = tr("Aktifkan Shizuku dulu di tab Home.", "Enable Shizuku on the Home tab first.")
+            return
+        }
+        busy = true
+        scope.launch {
+            msg = withContext(Dispatchers.IO) {
+                if (pct == 0) Resolution.resetGlobal(ctx) else Resolution.beginGlobal(ctx, pct)
+            } ?: ""
+            busy = false
+        }
+    }
+
+    Panel {
+        Text(tr("Resolusi layar (seluruh HP)", "Screen resolution (whole phone)"), fontWeight = FontWeight.Medium)
+        Text(tr("Sekarang: ", "Now: ") + (now ?: "-"), color = Muted, fontSize = 12.sp)
+        (listOf(0) + Resolution.levels).chunked(3).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                line.forEach { p -> Chip(if (p == 0) "Default" else "$p%", selected == p) { choose(p) } }
+            }
+        }
+        Text(
+            tr(
+                "Persentase dari resolusi asli panel; density ikut diperkecil supaya ukuran tampilan tetap. Setelah memilih, konfirmasi dalam 15 detik, kalau tidak resolusi kembali sendiri. Untuk resolusi sementara per game, atur di tab Game. Pilih Default sebelum uninstall.",
+                "Percentage of the panel's native resolution; density is scaled too so UI size stays the same. After choosing, confirm within 15 seconds or it reverts by itself. For per-game resolution use the Game tab. Choose Default before uninstalling."
+            ),
+            color = if (selected != 0) Amber else Muted, fontSize = 12.sp
+        )
+        if (msg.isNotEmpty()) Text(msg, Modifier.padding(top = 6.dp), fontSize = 12.sp)
+    }
+}
 
 @Composable
 private fun RefreshPanel() {

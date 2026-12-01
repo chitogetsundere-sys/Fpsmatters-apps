@@ -38,6 +38,7 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
     var perf by remember(app.pkg) { mutableStateOf(Tweak.performance(ctx, app.pkg)) }
     var thermalOn by remember(app.pkg) { mutableStateOf(Thermal.enabled(ctx, app.pkg)) }
     var focusOn by remember(app.pkg) { mutableStateOf(Focus.enabled(ctx, app.pkg)) }
+    var resPct by remember(app.pkg) { mutableStateOf(Resolution.gamePct(ctx, app.pkg)) }
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
@@ -51,6 +52,7 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
             perf = Tweak.performance(ctx, app.pkg)
             thermalOn = Thermal.enabled(ctx, app.pkg)
             focusOn = Focus.enabled(ctx, app.pkg)
+            resPct = Resolution.gamePct(ctx, app.pkg)
             busy = false
         }
     }
@@ -119,6 +121,23 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
                         "When the game is opened while the monitor runs, other running apps are force-stopped. Stopped apps send no notifications until reopened, and their reminders / alarms may be cancelled."
                     ),
                     color = if (focusOn) Amber else Muted, fontSize = 12.sp
+                )
+                Text(tr("Resolusi layar saat main", "Screen resolution while playing"), fontSize = 13.sp)
+                (listOf(0) + Resolution.levels).chunked(3).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        line.forEach { p ->
+                            Chip(if (p == 0) "Off" else "$p%", resPct == p) {
+                                resPct = p; Resolution.setGamePct(ctx, app.pkg, p)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    tr(
+                        "Persentase dari resolusi asli layar. Berlaku untuk seluruh layar, hanya selama game ini di depan dan monitor berjalan, lalu kembali normal. Game bisa memuat ulang sekali saat resolusi berubah. Jangan dipakai bersamaan dengan resolusi global yang lebih rendah.",
+                        "Percentage of the native screen resolution. Applies to the whole screen, only while this game is in front and the monitor runs, then returns to normal. The game may reload once when the resolution changes. Avoid combining with a lower global resolution."
+                    ),
+                    color = if (resPct > 0) Amber else Muted, fontSize = 12.sp
                 )
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Pilih pengecualian", "Choose exceptions"))

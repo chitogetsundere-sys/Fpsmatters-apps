@@ -7,7 +7,7 @@ Non-root FPS meter, performance recorder and game tweak tool for Android, powere
 - Overlay FPS, frame time, refresh rate, baterai, suhu, RAM, CPU
 - Rekam sesi ke CSV, statistik AVG / 1% low / stutter, grafik
 - Downscale resolusi + Game Mode (Android 12+), Mode Fokus, tweak status panas
-- Pengatur refresh rate layar, dashboard sistem, info perangkat
+- Pengatur refresh rate layar, resolusi layar (global dan per game), dashboard sistem, info perangkat
 - Bahasa Indonesia & English
 
 ## Pasang / Install

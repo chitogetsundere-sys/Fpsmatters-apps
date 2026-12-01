@@ -210,6 +210,8 @@ class MonitorService : Service() {
                 }
                 // tweak status panas: hanya saat game terpilih di depan dan layar menyala
                 val wantThermal = p != null && Thermal.enabled(ctx, p) && power.isInteractive
+                // resolusi layar: hanya selama game terpilih di depan
+                Resolution.updateGame(ctx, if (p != null) Resolution.gamePct(ctx, p) else 0)
                 val thermalState = Thermal.update(ctx, wantThermal, temp)
                 // status asli tidak bisa dibaca saat ditimpa
                 val statusUnknown = thermalState == Thermal.State.ACTIVE || thermalState != lastThermal
@@ -268,6 +270,7 @@ class MonitorService : Service() {
             }
         } finally {
             Thermal.restore(ctx)
+            Resolution.restoreGame(ctx)
             rec?.finish()
         }
     }
