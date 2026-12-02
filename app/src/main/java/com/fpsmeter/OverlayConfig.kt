@@ -42,6 +42,16 @@ object OverlayCfg {
         sp(c).edit().putInt("ov_opacity", percent.coerceIn(MIN_OPACITY, 100)).apply()
     }
 
+    const val MIN_SCALE = 60
+    const val MAX_SCALE = 160
+
+    /** Ukuran overlay dalam persen (100 = normal). */
+    fun scale(c: Context): Int = sp(c).getInt("ov_scale", 100).coerceIn(MIN_SCALE, MAX_SCALE)
+
+    fun setScale(c: Context, percent: Int) {
+        sp(c).edit().putInt("ov_scale", percent.coerceIn(MIN_SCALE, MAX_SCALE)).apply()
+    }
+
     /** Ikut merekam data CPU ke CSV. Bisa dimatikan untuk membandingkan bebannya. */
     fun cpuRecord(c: Context): Boolean = sp(c).getBoolean("rec_cpu", true)
 

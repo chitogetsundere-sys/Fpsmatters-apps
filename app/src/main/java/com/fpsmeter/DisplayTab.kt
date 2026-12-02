@@ -102,6 +102,7 @@ private fun OverlayPanel(cpuRec: Boolean) {
     var items by remember { mutableStateOf(OverlayCfg.enabled(ctx)) }
     var vertical by remember { mutableStateOf(OverlayCfg.vertical(ctx)) }
     var opacity by remember { mutableStateOf(OverlayCfg.opacity(ctx)) }
+    var size by remember { mutableStateOf(OverlayCfg.scale(ctx)) }
 
     Panel {
         Text(tr("Tata letak overlay", "Overlay layout"), fontWeight = FontWeight.Medium)
@@ -110,7 +111,7 @@ private fun OverlayPanel(cpuRec: Boolean) {
             Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp))
                 .background(Surf2).padding(12.dp),
             contentAlignment = Alignment.Center
-        ) { Preview(items, vertical, cpuRec, opacity) }
+        ) { Preview(items, vertical, cpuRec, opacity, size) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("Horizontal", !vertical) { vertical = false; OverlayCfg.setVertical(ctx, false) }
             Chip(tr("Vertikal", "Vertical"), vertical) { vertical = true; OverlayCfg.setVertical(ctx, true) }
@@ -126,6 +127,18 @@ private fun OverlayPanel(cpuRec: Boolean) {
                 OverlayCfg.setOpacity(ctx, opacity)
             },
             valueRange = OverlayCfg.MIN_OPACITY.toFloat()..100f
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(tr("Ukuran overlay", "Overlay size"), Modifier.weight(1f), fontSize = 13.sp)
+            Text("$size%", color = Muted, fontSize = 13.sp)
+        }
+        Slider(
+            value = size.toFloat(),
+            onValueChange = {
+                size = (it / 5).roundToInt() * 5
+                OverlayCfg.setScale(ctx, size)
+            },
+            valueRange = OverlayCfg.MIN_SCALE.toFloat()..OverlayCfg.MAX_SCALE.toFloat()
         )
         OverlayItem.values().forEach { item ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +163,8 @@ private fun OverlayPanel(cpuRec: Boolean) {
 }
 
 @Composable
-private fun Preview(on: Set<OverlayItem>, vertical: Boolean, cpuRec: Boolean, opacity: Int) {
+private fun Preview(on: Set<OverlayItem>, vertical: Boolean, cpuRec: Boolean, opacity: Int, size: Int) {
+    val k = size / 100f
     val sample = OverlayData(45f, 90, 754_000, true, 85, 36f, 52f, 43, 4.2f, "TH 36°", false, cpuRec, cpuRec)
     val fps = overlayText(OverlayItem.FPS, on, sample)
     val ft = overlayText(OverlayItem.FRAMETIME, on, sample)
@@ -166,22 +180,22 @@ private fun Preview(on: Set<OverlayItem>, vertical: Boolean, cpuRec: Boolean, op
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (fps != null) Text(fps, color = Amber, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (fps != null) Text(fps, color = Amber, fontSize = (20 * k).sp, fontWeight = FontWeight.Bold)
             Text(
                 listOfNotNull(if (fps != null) "FPS" else null, ft).joinToString("\n"),
-                color = Muted, fontSize = 9.sp, lineHeight = 11.sp
+                color = Muted, fontSize = (9 * k).sp, lineHeight = (11 * k).sp
             )
         }
         others.forEach { (item, text) ->
             if (item == OverlayItem.CPU_TOGGLE) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(text, color = Ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                    val knob by animateDpAsState(if (cpuRec) 14.dp else 0.dp, label = "knob")
+                    Text(text, color = Ink, fontSize = (12 * k).sp, fontFamily = FontFamily.Monospace)
+                    val knob by animateDpAsState(if (cpuRec) (14 * k).dp else 0.dp, label = "knob")
                     val trackColor by animateColorAsState(if (cpuRec) Accent else Color(0xFF3E557E), label = "track")
                     Box(
-                        Modifier.size(30.dp, 16.dp).clip(CircleShape).background(trackColor).padding(2.dp),
+                        Modifier.size((30 * k).dp, (16 * k).dp).clip(CircleShape).background(trackColor).padding((2 * k).dp),
                         contentAlignment = Alignment.CenterStart
-                    ) { Box(Modifier.padding(start = knob).size(12.dp).clip(CircleShape).background(Color.White)) }
+                    ) { Box(Modifier.padding(start = knob).size((12 * k).dp).clip(CircleShape).background(Color.White)) }
                 }
             } else {
                 val color = when (item) {
@@ -189,11 +203,11 @@ private fun Preview(on: Set<OverlayItem>, vertical: Boolean, cpuRec: Boolean, op
                     OverlayItem.THERMAL -> Amber
                     else -> Ink
                 }
-                Text(text, color = color, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text(text, color = color, fontSize = (12 * k).sp, fontFamily = FontFamily.Monospace)
             }
         }
     }
-    val box = Modifier.alpha(opacity / 100f).card(14.dp, Bg).padding(12.dp, 7.dp)
+    val box = Modifier.alpha(opacity / 100f).card(14.dp, Bg).padding((12 * k).dp, (7 * k).dp)
     if (vertical) {
         Column(box, verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     } else {
@@ -220,13 +234,16 @@ private fun ResolutionPanel() {
     val pend by Resolution.pending.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
-    val selected = remember(pend, tick, busy) { Resolution.globalPct(ctx) }
+    val selected = remember(pend, tick, busy) { Resolution.globalWidth(ctx) }
+    val nat by produceState(Resolution.cachedNative(ctx), tick, shizuku) {
+        if (shizuku == ShizukuState.READY) withContext(Dispatchers.IO) { Resolution.refreshNative(ctx) }?.let { value = it }
+    }
     val now by produceState<String?>(null, tick, pend, busy, shizuku) {
         value = withContext(Dispatchers.IO) { if (shizuku == ShizukuState.READY) Resolution.describe() else null }
     }
 
-    fun choose(pct: Int) {
-        if (busy || pend > 0L || pct == selected) return
+    fun choose(width: Int) {
+        if (busy || pend > 0L || width == selected) return
         if (shizuku != ShizukuState.READY) {
             msg = tr("Aktifkan Shizuku dulu di tab Home.", "Enable Shizuku on the Home tab first.")
             return
@@ -234,7 +251,7 @@ private fun ResolutionPanel() {
         busy = true
         scope.launch {
             msg = withContext(Dispatchers.IO) {
-                if (pct == 0) Resolution.resetGlobal(ctx) else Resolution.beginGlobal(ctx, pct)
+                if (width == 0) Resolution.resetGlobal(ctx) else Resolution.beginGlobal(ctx, width)
             } ?: ""
             busy = false
         }
@@ -243,15 +260,21 @@ private fun ResolutionPanel() {
     Panel {
         Text(tr("Resolusi layar (seluruh HP)", "Screen resolution (whole phone)"), fontWeight = FontWeight.Medium)
         Text(tr("Sekarang: ", "Now: ") + (now ?: "-"), color = Muted, fontSize = 12.sp)
-        (listOf(0) + Resolution.levels).chunked(3).forEach { line ->
+        (listOf(0) + Resolution.presets(nat).map { it.width }).chunked(2).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                line.forEach { p -> Chip(if (p == 0) "Default" else "$p%", selected == p) { choose(p) } }
+                line.forEach { w ->
+                    Chip(if (w == 0) "Default" + (nat?.let { " ${it.w}x${it.h}" } ?: "") else Resolution.nameOf(w), selected == w) { choose(w) }
+                }
             }
         }
+        if (nat == null) Text(
+            tr("Aktifkan Shizuku supaya pilihan resolusi untuk HP ini muncul.", "Enable Shizuku so the resolution options for this phone appear."),
+            color = Amber, fontSize = 12.sp
+        )
         Text(
             tr(
-                "Persentase dari resolusi asli panel; density ikut diperkecil supaya ukuran tampilan tetap. Setelah memilih, konfirmasi dalam 15 detik, kalau tidak resolusi kembali sendiri. Untuk resolusi sementara per game, atur di tab Game. Pilih Default sebelum uninstall.",
-                "Percentage of the panel's native resolution; density is scaled too so UI size stays the same. After choosing, confirm within 15 seconds or it reverts by itself. For per-game resolution use the Game tab. Choose Default before uninstalling."
+                "Tinggi mengikuti aspect ratio asli HP, dan density ikut diperkecil supaya tampilan tidak berantakan. Setelah memilih, konfirmasi dalam 15 detik, kalau tidak resolusi kembali sendiri. Untuk resolusi sementara per game, atur di tab Game. Pilih Default sebelum uninstall.",
+                "Height follows the phone's native aspect ratio, and density is scaled too so the UI does not break. After choosing, confirm within 15 seconds or it reverts by itself. For per-game resolution use the Game tab. Choose Default before uninstalling."
             ),
             color = if (selected != 0) Amber else Muted, fontSize = 12.sp
         )

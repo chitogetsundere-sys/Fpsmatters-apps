@@ -1,5 +1,6 @@
 package com.fpsmeter
 
+import android.util.TypedValue
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -19,20 +20,24 @@ class Overlay(ctx: Context) {
     private val GRAY = 0xFF8CA3C7.toInt()
     private val wm = ctx.getSystemService(WindowManager::class.java)
     private val sp = ctx.getSharedPreferences("fps_ui", Context.MODE_PRIVATE)
-    private val dp = ctx.resources.displayMetrics.density
-    private fun px(v: Int) = (v * dp).toInt()
+    private val res = ctx.resources
+    // Ukuran dihitung ulang tiap density layar atau skala overlay berubah (mis. resolusi layar diubah).
+    private var density = res.displayMetrics.density
+    private var scale = 100
+    private fun px(v: Int) = Math.round(v * density * scale / 100f)
+    private fun TextView.fit(size: Int) = setTextSize(TypedValue.COMPLEX_UNIT_PX, px(size).toFloat())
     private fun wrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
     )
 
     private val num = TextView(ctx).apply {
-        textSize = 20f
+        fit(20)
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
         minWidth = px(28)
     }
     private val sub = TextView(ctx).apply {
-        textSize = 9f
+        fit(9)
         setTextColor(GRAY)
         includeFontPadding = false
         letterSpacing = 0.08f
@@ -48,42 +53,43 @@ class Overlay(ctx: Context) {
         .filter { it != OverlayItem.FPS && it != OverlayItem.FRAMETIME && it != OverlayItem.CPU_TOGGLE }
         .associateWith {
             TextView(ctx).apply {
-                textSize = 12f
+                fit(12)
                 typeface = Typeface.MONOSPACE
                 includeFontPadding = false
             }
         }
     private val trackShape = GradientDrawable().apply { cornerRadius = px(8).toFloat() }
+    private val thumbShape = GradientDrawable().apply {
+        cornerRadius = px(6).toFloat()
+        setColor(0xFFFFFFFF.toInt())
+    }
+    private val thumb = View(ctx).apply { background = thumbShape }
     private val track = LinearLayout(ctx).apply {
         setPadding(px(2), px(2), px(2), px(2))
         background = trackShape
-        val thumb = View(ctx).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = px(6).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-            }
-        }
         addView(thumb, LinearLayout.LayoutParams(px(12), px(12)))
+    }
+    private val cpuLabel = TextView(ctx).apply {
+        text = "CPU"
+        fit(12)
+        typeface = Typeface.MONOSPACE
+        includeFontPadding = false
+        setTextColor(0xFFEAF4FF.toInt())
     }
     private val cpuToggle = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(TextView(ctx).apply {
-            text = "CPU"
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            includeFontPadding = false
-            setTextColor(0xFFEAF4FF.toInt())
-        }, wrap())
+        addView(cpuLabel, wrap())
         addView(track, LinearLayout.LayoutParams(px(30), px(16)).apply { marginStart = px(5) })
+    }
+    private val rootShape = GradientDrawable().apply {
+        cornerRadius = px(14).toFloat()
+        setColor(0xD9020611.toInt())
+        setStroke(px(1), 0x6638D6FF)
     }
     private val root = LinearLayout(ctx).apply {
         setPadding(px(12), px(7), px(12), px(7))
-        background = GradientDrawable().apply {
-            cornerRadius = px(14).toFloat()
-            setColor(0xD9020611.toInt())
-            setStroke(px(1), 0x6638D6FF)
-        }
+        background = rootShape
         addView(head, wrap())
         OverlayItem.values().forEach { item ->
             val v: View? = if (item == OverlayItem.CPU_TOGGLE) cpuToggle else extras[item]
@@ -112,6 +118,38 @@ class Overlay(ctx: Context) {
     private var dragging = false
     private var onSwitch = false
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+
+    /** Hitung ulang semua ukuran dari density layar dan skala overlay yang berlaku sekarang. */
+    private fun relayout() {
+        num.fit(20); num.minWidth = px(28)
+        sub.fit(9)
+        extras.values.forEach { it.fit(12) }
+        cpuLabel.fit(12)
+        rootShape.cornerRadius = px(14).toFloat()
+        rootShape.setStroke(maxOf(1, px(1)), 0x6638D6FF)
+        root.setPadding(px(12), px(7), px(12), px(7))
+        trackShape.cornerRadius = px(8).toFloat()
+        thumbShape.cornerRadius = px(6).toFloat()
+        track.setPadding(px(2), px(2), px(2), px(2))
+        thumb.layoutParams = LinearLayout.LayoutParams(px(12), px(12))
+        track.layoutParams = LinearLayout.LayoutParams(px(30), px(16)).apply { marginStart = px(5) }
+    }
+
+    /** Resolusi layar berubah: posisi overlay ikut diskalakan supaya tidak keluar layar. */
+    private fun syncScreen() {
+        val m = res.displayMetrics
+        val short = minOf(m.widthPixels, m.heightPixels)
+        val saved = sp.getInt("ss", 0)
+        if (saved > 0 && saved != short) {
+            val f = short.toFloat() / saved
+            lp.x = Math.round(lp.x * f)
+            lp.y = Math.round(lp.y * f)
+            sp.edit().putInt("x", lp.x).putInt("y", lp.y).putInt("ss", short).apply()
+            if (shown) wm.updateViewLayout(root, lp)
+        } else if (saved == 0) {
+            sp.edit().putInt("ss", short).apply()
+        }
+    }
 
     private fun inSwitch(x: Float, y: Float): Boolean {
         val pad = px(8)
@@ -186,7 +224,14 @@ class Overlay(ctx: Context) {
         text = value ?: ""
     }
 
-    fun show(d: OverlayData, on: Set<OverlayItem>, down: Boolean, opacity: Int) {
+    fun show(d: OverlayData, on: Set<OverlayItem>, down: Boolean, opacity: Int, scalePct: Int = 100) {
+        val nowDensity = res.displayMetrics.density
+        if (nowDensity != density || scalePct != scale) {
+            density = nowDensity
+            scale = scalePct
+            relayout()
+        }
+        syncScreen()
         root.alpha = opacity / 100f
         val fps = overlayText(OverlayItem.FPS, on, d)
         val ft = overlayText(OverlayItem.FRAMETIME, on, d)

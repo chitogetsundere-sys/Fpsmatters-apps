@@ -20,7 +20,7 @@ object Tweak {
     fun label(c: Context, pkg: String): String =
         base(c, pkg) + (if (Thermal.enabled(c, pkg)) "+th" else "") +
             (if (Focus.enabled(c, pkg)) "+focus" else "") +
-            (Resolution.gamePct(c, pkg).let { if (it > 0) "+res$it" else "" })
+            (Resolution.gameWidth(c, pkg).let { if (it > 0) "+res$it" else "" })
 
     private fun base(c: Context, pkg: String): String = when {
         !applied(c, pkg) -> "off"
@@ -119,9 +119,9 @@ object Tweak {
     fun reset(c: Context, pkg: String): String {
         val hadThermal = Thermal.enabled(c, pkg)
         val hadFocus = Focus.enabled(c, pkg)
-        val hadRes = Resolution.gamePct(c, pkg) > 0
+        val hadRes = Resolution.gameWidth(c, pkg) > 0
         Focus.setEnabled(c, pkg, false)
-        Resolution.setGamePct(c, pkg, 0)
+        Resolution.setGameWidth(c, pkg, 0)
         Thermal.setEnabled(c, pkg, false)
         if (!ShizukuBridge.isBound) return tr("Shizuku belum aktif.", "Shizuku is not active.")
         if (!Monitor.running.value) { Thermal.restore(c); Resolution.restoreGame(c) }

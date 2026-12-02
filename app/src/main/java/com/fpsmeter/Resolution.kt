@@ -10,13 +10,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
  *
  * - Per game: dipasang saat game di depan dan monitor berjalan, dikembalikan saat game ditutup.
  * - Global: dipasang manual dari tab Tampilan, dengan konfirmasi yang kembali otomatis.
- * Persentase selalu dihitung dari resolusi asli panel.
+ * Pilihannya berupa standar resolusi (QHD+, FHD+, HD+, qHD, SD) berdasarkan lebar layar;
+ * tinggi mengikuti aspect ratio asli HP supaya tampilan tidak berantakan.
  */
 object Resolution {
-    val levels = listOf(90, 80, 70, 60)
     const val CONFIRM_MS = 15_000L
 
     class Info(val w: Int, val h: Int, val dpi: Int)
+
+    class Preset(val width: Int, val name: String)
+
+    /** Lebar layar (mode potret) dan namanya. */
+    private val steps = listOf(1440 to "QHD+", 1080 to "FHD+", 900 to "900p", 720 to "HD+", 540 to "qHD", 480 to "SD")
+
+    /** Pilihan yang lebih kecil dari resolusi asli HP ini. */
+    fun presets(n: Info?): List<Preset> =
+        if (n == null) emptyList() else steps.filter { it.first < n.w }.map { Preset(it.first, it.second) }
+
+    /** Nama untuk ditampilkan, misal "HD+ 720". 0 = default. */
+    fun nameOf(width: Int): String =
+        steps.firstOrNull { it.first == width }?.let { "${it.second} ${it.first}" } ?: "${width}p"
 
     /** Waktu (ms epoch) batas konfirmasi resolusi global; 0 kalau tidak ada yang menunggu. */
     val pending = MutableStateFlow(0L)
@@ -25,15 +38,31 @@ object Resolution {
 
     private fun sp(c: Context) = c.getSharedPreferences("fps_res", Context.MODE_PRIVATE)
 
-    fun gamePct(c: Context, pkg: String): Int = sp(c).getInt("game_$pkg", 0)
+    /** Lebar layar yang dipilih untuk game ini; 0 = tidak diubah. */
+    fun gameWidth(c: Context, pkg: String): Int = sp(c).getInt("gw_$pkg", 0)
 
-    fun setGamePct(c: Context, pkg: String, pct: Int) {
+    fun setGameWidth(c: Context, pkg: String, width: Int) {
         val e = sp(c).edit()
-        if (pct <= 0) e.remove("game_$pkg") else e.putInt("game_$pkg", pct)
+        if (width <= 0) e.remove("gw_$pkg") else e.putInt("gw_$pkg", width)
         e.apply()
     }
 
-    fun globalPct(c: Context): Int = sp(c).getInt("global", 0)
+    /** Lebar layar global yang sedang dipakai; 0 = default. */
+    fun globalWidth(c: Context): Int = sp(c).getInt("gl_w", 0)
+
+    /** Resolusi asli, disimpan supaya pilihan bisa ditampilkan tanpa Shizuku. */
+    fun cachedNative(c: Context): Info? {
+        val p = sp(c)
+        val w = p.getInt("nat_w", 0)
+        return if (w > 0) Info(w, p.getInt("nat_h", 0), p.getInt("nat_d", 0)) else null
+    }
+
+    /** Baca dari layar lalu simpan. Panggil dari background thread. */
+    fun refreshNative(c: Context): Info? {
+        val n = native() ?: return null
+        sp(c).edit().putInt("nat_w", n.w).putInt("nat_h", n.h).putInt("nat_d", n.dpi).apply()
+        return n
+    }
 
     // ---------- baca dan hitung ----------
 
@@ -61,9 +90,10 @@ object Resolution {
 
     private fun even(v: Float): Int = (Math.round(v) / 2) * 2
 
-    fun scaled(n: Info, pct: Int): Info {
-        val f = pct / 100f
-        return Info(even(n.w * f), even(n.h * f), Math.round(n.dpi * f))
+    /** Lebar [width], tinggi mengikuti aspect ratio asli, density ikut diperkecil. */
+    fun scaled(n: Info, width: Int): Info {
+        val f = width.toFloat() / n.w
+        return Info(even(width.toFloat()), even(n.h * f), Math.round(n.dpi * f))
     }
 
     // ---------- perintah ----------
@@ -73,20 +103,20 @@ object Resolution {
 
     private fun fail() = tr("Gagal mengubah resolusi layar.", "Could not change the screen resolution.")
 
-    private fun commands(pct: Int, n: Info?): String? =
-        if (pct <= 0 || pct >= 100) "wm size reset; wm density reset"
-        else n?.let { scaled(it, pct) }?.let { "wm size ${it.w}x${it.h}; wm density ${it.dpi}" }
+    private fun commands(width: Int, n: Info?): String? =
+        if (width <= 0 || (n != null && width >= n.w)) "wm size reset; wm density reset"
+        else n?.let { scaled(it, width) }?.let { "wm size ${it.w}x${it.h}; wm density ${it.dpi}" }
 
-    /** pct 0 atau 100 = kembali ke asli. Mengembalikan null kalau berhasil, selain itu pesan error. */
-    private fun set(pct: Int): String? {
+    /** width 0 (atau tidak lebih kecil dari asli) = kembali ke asli. Mengembalikan null kalau berhasil, selain itu pesan error. */
+    private fun set(width: Int): String? {
         if (!ShizukuBridge.isBound) return tr("Shizuku belum aktif.", "Shizuku is not active.")
-        if (pct <= 0 || pct >= 100) {
+        val n = if (width > 0) native() ?: return fail() else null
+        if (width <= 0 || n == null || width >= n.w) {
             val a = run("wm size reset")
             val b = run("wm density reset")
             return if (a && b) null else fail()
         }
-        val n = native() ?: return fail()
-        val s = scaled(n, pct)
+        val s = scaled(n, width)
         val a = run("wm size ${s.w}x${s.h}")
         val b = run("wm density ${s.dpi}")
         return if (a && b) null else fail()
@@ -97,17 +127,17 @@ object Resolution {
     fun pendingUntil(c: Context): Long = sp(c).getLong("p_until", 0L)
 
     /** Pasang resolusi, lalu tunggu konfirmasi [confirmGlobal]. Tanpa konfirmasi, kembali sendiri. */
-    fun beginGlobal(c: Context, pct: Int): String? {
-        val prev = globalPct(c)
+    fun beginGlobal(c: Context, width: Int): String? {
+        val prev = globalWidth(c)
         val n = native()
-        set(pct)?.let { return it }
+        set(width)?.let { return it }
         // Cadangan di sisi shell, kalau app sempat mati sebelum sempat mengembalikan.
         val revert = commands(prev, n)
         if (revert != null) ShizukuBridge.exec(
             "rm -f $OK_FILE; (nohup sh -c 'sleep 22; [ -e $OK_FILE ] || { $revert; }; rm -f $OK_FILE' >/dev/null 2>&1 </dev/null &)"
         )
         val until = System.currentTimeMillis() + CONFIRM_MS
-        sp(c).edit().putInt("p_prev", prev).putInt("p_new", pct).putLong("p_until", until).commit()
+        sp(c).edit().putInt("p_prev", prev).putInt("p_new", width).putLong("p_until", until).commit()
         pending.value = until
         return null
     }
@@ -115,14 +145,14 @@ object Resolution {
     fun confirmGlobal(c: Context) {
         ShizukuBridge.exec("touch $OK_FILE")
         val e = sp(c).edit()
-        val pct = sp(c).getInt("p_new", 0)
-        if (pct <= 0) e.remove("global") else e.putInt("global", pct)
+        val width = sp(c).getInt("p_new", 0)
+        if (width <= 0) e.remove("gl_w") else e.putInt("gl_w", width)
         e.remove("p_prev").remove("p_new").remove("p_until").commit()
         pending.value = 0L
     }
 
     fun revertGlobal(c: Context) {
-        val prev = sp(c).getInt("p_prev", globalPct(c))
+        val prev = sp(c).getInt("p_prev", globalWidth(c))
         set(prev)
         sp(c).edit().remove("p_prev").remove("p_new").remove("p_until").commit()
         pending.value = 0L
@@ -131,16 +161,16 @@ object Resolution {
     /** Kembali ke resolusi asli. Tanpa konfirmasi karena aman. */
     fun resetGlobal(c: Context): String? {
         val err = set(0)
-        if (err == null) sp(c).edit().remove("global").commit()
+        if (err == null) sp(c).edit().remove("gl_w").commit()
         return err
     }
 
     // ---------- per game ----------
 
-    @Volatile private var gameApplied = 0
+    @Volatile private var gameApplied = 0 // lebar yang sedang dipasang untuk game
     private var failedAt = 0L
 
-    /** Panggil dari background thread. [want] = persen untuk game yang di depan, 0 kalau tidak ada. */
+    /** Panggil dari background thread. [want] = lebar untuk game yang di depan, 0 kalau tidak ada. */
     @Synchronized
     fun updateGame(c: Context, want: Int): Boolean {
         if (want <= 0) { restoreGame(c); return false }
@@ -163,7 +193,7 @@ object Resolution {
     @Synchronized
     fun restoreGame(c: Context) {
         if (gameApplied == 0 && !sp(c).getBoolean("game_active", false)) return
-        if (set(globalPct(c)) == null) {
+        if (set(globalWidth(c)) == null) {
             gameApplied = 0
             sp(c).edit().remove("game_active").apply()
         }

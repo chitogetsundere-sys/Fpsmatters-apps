@@ -130,7 +130,7 @@ fun GamesTab() {
                 val icon by produceState(AppCache.peekIcon(a.pkg), a.pkg) {
                     if (value == null) value = withContext(Dispatchers.IO) { AppCache.icon(ctx, a.pkg) }
                 }
-                val tweaked = remember(tweakApp) { Tweak.applied(ctx, a.pkg) || Thermal.enabled(ctx, a.pkg) || Focus.enabled(ctx, a.pkg) || Resolution.gamePct(ctx, a.pkg) > 0 }
+                val tweaked = remember(tweakApp) { Tweak.applied(ctx, a.pkg) || Thermal.enabled(ctx, a.pkg) || Focus.enabled(ctx, a.pkg) || Resolution.gameWidth(ctx, a.pkg) > 0 }
                 Row(
                     Modifier.fillMaxWidth().cardClick(14.dp) { tweakApp = a }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -177,7 +177,7 @@ private fun tweakName(v: String?): String? {
     val extra = listOfNotNull(
         if ("+th" in v) tr("tweak panas", "thermal tweak") else null,
         if ("+focus" in v) tr("Mode Fokus", "Focus mode") else null,
-        Regex("\\+res(\\d+)").find(v)?.let { tr("Resolusi layar ", "Screen resolution ") + it.groupValues[1] + "%" }
+        Regex("\\+res(\\d+)").find(v)?.let { tr("Resolusi layar ", "Screen resolution ") + Resolution.nameOf(it.groupValues[1].toInt()) }
     )
     return (listOf(name) + extra).joinToString(" + ")
 }

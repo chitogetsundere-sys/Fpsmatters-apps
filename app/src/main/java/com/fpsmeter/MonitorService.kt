@@ -211,7 +211,7 @@ class MonitorService : Service() {
                 // tweak status panas: hanya saat game terpilih di depan dan layar menyala
                 val wantThermal = p != null && Thermal.enabled(ctx, p) && power.isInteractive
                 // resolusi layar: hanya selama game terpilih di depan
-                Resolution.updateGame(ctx, if (p != null) Resolution.gamePct(ctx, p) else 0)
+                Resolution.updateGame(ctx, if (p != null) Resolution.gameWidth(ctx, p) else 0)
                 val thermalState = Thermal.update(ctx, wantThermal, temp)
                 // status asli tidak bisa dibaca saat ditimpa
                 val statusUnknown = thermalState == Thermal.State.ACTIVE || thermalState != lastThermal
@@ -262,8 +262,9 @@ class MonitorService : Service() {
                 val items = OverlayCfg.enabled(ctx)
                 val down = OverlayCfg.vertical(ctx)
                 val opacity = OverlayCfg.opacity(ctx)
+                val size = OverlayCfg.scale(ctx)
                 withContext(Dispatchers.Main) {
-                    if (show) overlay.show(data, items, down, opacity) else overlay.hide()
+                    if (show) overlay.show(data, items, down, opacity, size) else overlay.hide()
                 }
 
                 delay((500 - (SystemClock.elapsedRealtime() - t0)).coerceAtLeast(50))

@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +39,10 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
     var perf by remember(app.pkg) { mutableStateOf(Tweak.performance(ctx, app.pkg)) }
     var thermalOn by remember(app.pkg) { mutableStateOf(Thermal.enabled(ctx, app.pkg)) }
     var focusOn by remember(app.pkg) { mutableStateOf(Focus.enabled(ctx, app.pkg)) }
-    var resPct by remember(app.pkg) { mutableStateOf(Resolution.gamePct(ctx, app.pkg)) }
+    var resW by remember(app.pkg) { mutableStateOf(Resolution.gameWidth(ctx, app.pkg)) }
+    val nat by produceState(Resolution.cachedNative(ctx), sh) {
+        if (sh == ShizukuState.READY) withContext(Dispatchers.IO) { Resolution.refreshNative(ctx) }?.let { value = it }
+    }
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
@@ -52,7 +56,7 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
             perf = Tweak.performance(ctx, app.pkg)
             thermalOn = Thermal.enabled(ctx, app.pkg)
             focusOn = Focus.enabled(ctx, app.pkg)
-            resPct = Resolution.gamePct(ctx, app.pkg)
+            resW = Resolution.gameWidth(ctx, app.pkg)
             busy = false
         }
     }
@@ -123,21 +127,28 @@ fun TweakDialog(app: AppEntry, onClose: () -> Unit) {
                     color = if (focusOn) Amber else Muted, fontSize = 12.sp
                 )
                 Text(tr("Resolusi layar saat main", "Screen resolution while playing"), fontSize = 13.sp)
-                (listOf(0) + Resolution.levels).chunked(3).forEach { line ->
+                val resOptions = (listOf(0) + Resolution.presets(nat).map { it.width }).let {
+                    if (resW > 0 && resW !in it) it + resW else it
+                }
+                resOptions.chunked(2).forEach { line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        line.forEach { p ->
-                            Chip(if (p == 0) "Off" else "$p%", resPct == p) {
-                                resPct = p; Resolution.setGamePct(ctx, app.pkg, p)
+                        line.forEach { w ->
+                            Chip(if (w == 0) "Off" else Resolution.nameOf(w), resW == w) {
+                                resW = w; Resolution.setGameWidth(ctx, app.pkg, w)
                             }
                         }
                     }
                 }
+                if (nat == null) Text(
+                    tr("Aktifkan Shizuku sekali supaya pilihan resolusi untuk HP ini muncul.", "Enable Shizuku once so the resolution options for this phone appear."),
+                    color = Amber, fontSize = 12.sp
+                )
                 Text(
                     tr(
-                        "Persentase dari resolusi asli layar. Berlaku untuk seluruh layar, hanya selama game ini di depan dan monitor berjalan, lalu kembali normal. Game bisa memuat ulang sekali saat resolusi berubah. Jangan dipakai bersamaan dengan resolusi global yang lebih rendah.",
-                        "Percentage of the native screen resolution. Applies to the whole screen, only while this game is in front and the monitor runs, then returns to normal. The game may reload once when the resolution changes. Avoid combining with a lower global resolution."
+                        "Aspect ratio mengikuti layar HP" + (nat?.let { " (${it.w}x${it.h})" } ?: "") + ". Berlaku untuk seluruh layar, hanya selama game ini di depan dan monitor berjalan, lalu kembali normal. Game bisa memuat ulang sekali saat resolusi berubah. Jangan dipakai bersamaan dengan resolusi global yang lebih rendah.",
+                        "Aspect ratio follows the phone screen" + (nat?.let { " (${it.w}x${it.h})" } ?: "") + ". Applies to the whole screen, only while this game is in front and the monitor runs, then returns to normal. The game may reload once when the resolution changes. Avoid combining with a lower global resolution."
                     ),
-                    color = if (resPct > 0) Amber else Muted, fontSize = 12.sp
+                    color = if (resW > 0) Amber else Muted, fontSize = 12.sp
                 )
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Pilih pengecualian", "Choose exceptions"))
