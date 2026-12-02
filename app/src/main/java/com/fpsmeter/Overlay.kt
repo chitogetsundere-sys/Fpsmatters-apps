@@ -110,6 +110,8 @@ class Overlay(ctx: Context) {
         y = sp.getInt("y", px(80))
     }
     private var shown = false
+    private var metricsSig = 0
+    private var reattachAt = 0L
 
     private var downX = 0
     private var downY = 0
@@ -232,6 +234,18 @@ class Overlay(ctx: Context) {
             relayout()
         }
         syncScreen()
+        // Resolusi/density berubah: jendela overlay lama bisa macet (tidak tergambar sampai
+        // panel notifikasi ditarik). Buat ulang jendelanya, sekali lagi setelah layar stabil.
+        val m = res.displayMetrics
+        val sig = m.widthPixels * 31 + m.heightPixels * 7 + m.densityDpi
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (sig != metricsSig) {
+            if (metricsSig != 0) { hide(); reattachAt = now + 1500 }
+            metricsSig = sig
+        } else if (reattachAt != 0L && now >= reattachAt) {
+            reattachAt = 0L
+            hide()
+        }
         root.alpha = opacity / 100f
         val fps = overlayText(OverlayItem.FPS, on, d)
         val ft = overlayText(OverlayItem.FRAMETIME, on, d)
