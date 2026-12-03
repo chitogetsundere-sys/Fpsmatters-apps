@@ -11,8 +11,8 @@ android {
         applicationId = "com.fpsmatters.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.5"
+        versionCode = 17
+        versionName = "2.6"
     }
     // Kunci rilis dibaca dari environment (GitHub Secrets). Tanpa itu, build memakai kunci debug bawaan.
     val releaseKey = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }

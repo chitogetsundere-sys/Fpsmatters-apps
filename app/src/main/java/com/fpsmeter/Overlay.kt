@@ -102,10 +102,13 @@ class Overlay(ctx: Context) {
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
+        // koordinat dihitung dari tepi layar asli, tidak terpengaruh status bar / panel notifikasi / poni
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         x = sp.getInt("x", px(16))
         y = sp.getInt("y", px(80))
     }
@@ -276,6 +279,18 @@ class Overlay(ctx: Context) {
             hide(); return
         }
         arrange(down)
+        run {
+            val mm = res.displayMetrics
+            val maxX = (mm.widthPixels - px(40)).coerceAtLeast(0)
+            val maxY = (mm.heightPixels - px(40)).coerceAtLeast(0)
+            val cx = lp.x.coerceIn(0, maxX)
+            val cy = lp.y.coerceIn(0, maxY)
+            if (cx != lp.x || cy != lp.y) {
+                lp.x = cx; lp.y = cy
+                sp.edit().putInt("x", cx).putInt("y", cy).apply()
+                if (shown) try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}
+            }
+        }
         if (!shown) {
             try { wm.addView(root, lp); shown = true } catch (e: Exception) { return }
         }
