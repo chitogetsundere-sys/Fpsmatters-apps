@@ -69,6 +69,22 @@ object Tweak {
         else out
     }
 
+    /** Buang semua downscaleFactor dari konfigurasi (format: "mode=2,downscaleFactor=0.5:mode=3,..."). */
+    private fun clean(v: String): String {
+        if (v.isEmpty() || v == "null") return v
+        return v.split(':').map { g ->
+            g.split(',').filter { !it.trim().startsWith("downscaleFactor") }.joinToString(",")
+        }.filter { it.isNotBlank() }.joinToString(":")
+    }
+
+    /** Pastikan tidak ada sisa downscale: hapus override game dan verifikasi hasilnya. */
+    private fun purgeDownscale(pkg: String, base: String) {
+        val target = clean(base)
+        writeOverlay(pkg, target)
+        shell("cmd game reset $pkg")
+        if (readOverlay(pkg).text.contains("downscaleFactor")) writeOverlay(pkg, "null")
+    }
+
     /** Panggil dari background thread. Hasilnya pesan untuk ditampilkan. */
     fun apply(c: Context, pkg: String, scale: String, performance: Boolean): String {
         if (!ShizukuBridge.isBound) return tr("Shizuku belum aktif.", "Shizuku is not active.")
@@ -95,9 +111,10 @@ object Tweak {
             scale != "off" -> writeOverlay(pkg, "mode=2,downscaleFactor=$scale")
             // game tanpa konfigurasi bawaan perlu didaftarkan dulu supaya Performance bisa dipilih
             usePerf && noOriginal -> writeOverlay(pkg, "mode=2")
-            else -> writeOverlay(pkg, original)
+            else -> writeOverlay(pkg, clean(original))
         }
         if (!overlay.ok) return fail(overlay.text)
+        if (!usePerf) purgeDownscale(pkg, original)
 
         if (scale != "off" && !readOverlay(pkg).text.contains("downscaleFactor=$scale")) {
             return fail(tr("Nilai downscale tidak tersimpan.", "Downscale value was not saved."))
@@ -130,8 +147,9 @@ object Tweak {
             else tr("Belum ada tweak untuk direset.", "No tweak to reset.")
         val mode = standardMode(pkg)
         if (!mode.ok) return fail(mode.text)
-        val overlay = writeOverlay(pkg, original)
+        val overlay = writeOverlay(pkg, clean(original))
         if (!overlay.ok) return fail(overlay.text)
+        purgeDownscale(pkg, original)
         shell("am force-stop $pkg")
         sp(c).edit().remove("orig_$pkg").remove("scale_$pkg").remove("perf_$pkg").apply()
         return tr("Sudah dikembalikan.", "Restored.")
