@@ -199,13 +199,14 @@ private fun ResolutionGuard() {
     )
 }
 
-private fun screenKey(tab: Int, open: Session?) =
-    if (open != null) "detail:${open.file.name}" else "tab:$tab"
+private fun screenKey(tab: Int, open: Session?, compare: Boolean = false) =
+    if (compare) "compare" else if (open != null) "detail:${open.file.name}" else "tab:$tab"
 
 @Composable
 fun App() {
     var tab by rememberSaveable { mutableStateOf(0) }
     var open by remember { mutableStateOf<Session?>(null) }
+    var comparing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     ResolutionGuard()
     Surface(Modifier.fillMaxSize().systemBarsPadding(), color = Bg, contentColor = Ink) {
@@ -236,23 +237,25 @@ fun App() {
                 // Posisi scroll tiap layar diingat saat pindah tab atau kembali dari detail.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    targetState = tab to open,
+                    targetState = Triple(tab, open, comparing),
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
                         val forward = targetState.first > initialState.first ||
-                            (targetState.first == initialState.first && targetState.second != null)
+                            (targetState.first == initialState.first && (targetState.second != null || targetState.third))
                         val dir = if (forward) 1 else -1
                         (fadeIn(tween(220, delayMillis = 60)) +
                             slideInHorizontally(tween(280)) { dir * it / 10 }) togetherWith fadeOut(tween(90))
                     },
-                    contentKey = { screenKey(it.first, it.second) },
+                    contentKey = { screenKey(it.first, it.second, it.third) },
                     label = "screen"
-                ) { (t, o) ->
-                    screens.SaveableStateProvider(screenKey(t, o)) {
+                ) { (t, o, cmp) ->
+                    screens.SaveableStateProvider(screenKey(t, o, cmp)) {
                         when {
                             t == 0 -> HomeTab()
                             t == 1 -> GamesTab()
-                            t == 2 -> if (o != null) Detail(o) { open = null } else SessionsTab { open = it }
+                            t == 2 -> if (cmp) CompareScreen { comparing = false }
+                                else if (o != null) Detail(o) { open = null }
+                                else SessionsTab({ comparing = true }) { open = it }
                             t == 3 -> DisplayTab()
                             else -> DeviceTab()
                         }
@@ -270,7 +273,7 @@ fun App() {
                 nav.forEachIndexed { i, item ->
                     NavigationBarItem(
                         selected = tab == i,
-                        onClick = { tab = i; open = null },
+                        onClick = { tab = i; open = null; comparing = false },
                         icon = { Icon(item.icon, contentDescription = null) },
                         label = { Text(item.label, fontSize = 10.sp, maxLines = 1, softWrap = false) },
                         colors = NavigationBarItemDefaults.colors(

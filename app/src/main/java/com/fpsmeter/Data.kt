@@ -41,7 +41,10 @@ class Session(
     val stutter: Int, val durMs: Long, val playMs: Long,
     val fps: FloatArray, val ft: FloatArray,
     val temps: FloatArray, val thermal: Int, val tweak: String?,
-    val hz: IntArray
+    val hz: IntArray,
+    // sejajar dengan baris CSV (NaN kalau kosong): dipakai untuk perbandingan
+    val times: LongArray = LongArray(0), val cpuBig: FloatArray = FloatArray(0),
+    val cpuLittle: FloatArray = FloatArray(0), val cpuT: FloatArray = FloatArray(0)
 )
 
 /** Suhu baterai dalam °C, NaN kalau tidak terbaca. */
@@ -106,6 +109,21 @@ class Recorder(ctx: Context, pkg: String, label: String, tweak: String) {
     }
 }
 
+/** Pisahkan core kecil dan besar dari frekuensi maksimal tiap core di header CSV. */
+object CpuGroups {
+    /** (indeks core kecil, indeks core besar). Kalau semua sama, semuanya dianggap besar. */
+    fun split(header: String?, n: Int): Pair<List<Int>, List<Int>> {
+        val m = header?.split('|')?.mapNotNull { it.toIntOrNull() } ?: emptyList()
+        if (m.size != n || n == 0) return emptyList<Int>() to (0 until n).toList()
+        val top = m.max()
+        if (top == m.min()) return emptyList<Int>() to (0 until n).toList()
+        return (0 until n).filter { m[it] < top } to (0 until n).filter { m[it] >= top }
+    }
+
+    fun avg(v: List<Float>, idx: List<Int>): Float =
+        if (idx.isEmpty()) Float.NaN else idx.map { v[it] }.average().toFloat()
+}
+
 object Store {
     fun dir(ctx: Context): File =
         File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "sessions").apply { mkdirs() }
@@ -122,6 +140,9 @@ object Store {
         val ft = ArrayList<Float>()
         val temps = ArrayList<Float>()
         val hz = ArrayList<Int>()
+        val big = ArrayList<Float>()
+        val little = ArrayList<Float>()
+        val cpuT = ArrayList<Float>()
         var thermal = -1
         f.forEachLine { l ->
             if (l.startsWith("#")) {
@@ -138,6 +159,11 @@ object Store {
                         p.getOrNull(3)?.toFloatOrNull()?.let { temps.add(it) }
                         p.getOrNull(4)?.toIntOrNull()?.let { thermal = maxOf(thermal, it) }
                         p.getOrNull(5)?.toIntOrNull()?.let { if (it > 0) hz.add(it) }
+                        cpuT.add(p.getOrNull(6)?.toFloatOrNull() ?: Float.NaN)
+                        val u = p.getOrNull(7)?.takeIf { it.isNotEmpty() }?.split('|')?.mapNotNull { it.toFloatOrNull() }
+                        val g = CpuGroups.split(meta["cpu_max_mhz"], u?.size ?: 0)
+                        big.add(if (u == null) Float.NaN else CpuGroups.avg(u, g.second))
+                        little.add(if (u == null) Float.NaN else CpuGroups.avg(u, g.first))
                     }
                 }
             }
@@ -158,7 +184,8 @@ object Store {
                 meta["dur"]?.toLongOrNull() ?: t.last(), r.playMs,
                 v, ft.toFloatArray(),
                 temps.toFloatArray(), thermal, meta["tweak"],
-                hz.toIntArray()
+                hz.toIntArray(),
+                t, big.toFloatArray(), little.toFloatArray(), cpuT.toFloatArray()
             )
         }
     } catch (e: Exception) { null }

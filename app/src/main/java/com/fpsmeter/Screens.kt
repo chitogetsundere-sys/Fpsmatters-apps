@@ -164,10 +164,10 @@ fun GamesTab() {
 
 // ---------- Rekaman ----------
 
-private fun date(ms: Long) = SimpleDateFormat("d MMM, HH:mm", Lang.locale).format(Date(ms))
-private fun dur(ms: Long) = String.format(Locale.US, "%d:%02d", ms / 60000, ms / 1000 % 60)
+internal fun date(ms: Long) = SimpleDateFormat("d MMM, HH:mm", Lang.locale).format(Date(ms))
+internal fun dur(ms: Long) = String.format(Locale.US, "%d:%02d", ms / 60000, ms / 1000 % 60)
 
-private fun tweakName(v: String?): String? {
+internal fun tweakName(v: String?): String? {
     if (v == null) return null
     val name = when (val b = v.substringBefore('+')) {
         "off" -> tr("Tanpa downscale", "No downscale")
@@ -177,7 +177,8 @@ private fun tweakName(v: String?): String? {
     val extra = listOfNotNull(
         if ("+th" in v) tr("tweak panas", "thermal tweak") else null,
         if ("+focus" in v) tr("Mode Fokus", "Focus mode") else null,
-        Regex("\\+res(\\d+)").find(v)?.let { tr("Resolusi layar ", "Screen resolution ") + Resolution.nameOf(it.groupValues[1].toInt()) }
+        Regex("\\+res(\\d+)").find(v)?.let { tr("Resolusi layar ", "Screen resolution ") + Resolution.nameOf(it.groupValues[1].toInt()) },
+        Regex("\\+gres(\\d+)").find(v)?.let { tr("Resolusi HP ", "Phone resolution ") + Resolution.nameOf(it.groupValues[1].toInt()) }
     )
     return (listOf(name) + extra).joinToString(" + ")
 }
@@ -202,7 +203,7 @@ private fun hzSummary(v: IntArray): String? {
 }
 
 @Composable
-fun SessionsTab(onOpen: (Session) -> Unit) {
+fun SessionsTab(onCompare: () -> Unit, onOpen: (Session) -> Unit) {
     val ctx = LocalContext.current
     val tick by resumeTick.collectAsState()
     val list by produceState(SessionCache.last, tick) {
@@ -218,6 +219,11 @@ fun SessionsTab(onOpen: (Session) -> Unit) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (list.size >= 2) item(key = "compare") {
+            OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()) {
+                Text(tr("Bandingkan rekaman", "Compare recordings"), color = Accent)
+            }
+        }
         items(list, key = { it.file.name }) { s ->
             Row(
                 Modifier.fillMaxWidth().cardClick(14.dp) { onOpen(s) }.padding(14.dp),

@@ -20,7 +20,8 @@ object Tweak {
     fun label(c: Context, pkg: String): String =
         base(c, pkg) + (if (Thermal.enabled(c, pkg)) "+th" else "") +
             (if (Focus.enabled(c, pkg)) "+focus" else "") +
-            (Resolution.gameWidth(c, pkg).let { if (it > 0) "+res$it" else "" })
+            (Resolution.gameWidth(c, pkg).let { if (it > 0) "+res$it" else "" }) +
+            (Resolution.globalWidth(c).let { if (it > 0) "+gres$it" else "" })
 
     private fun base(c: Context, pkg: String): String = when {
         !applied(c, pkg) -> "off"
