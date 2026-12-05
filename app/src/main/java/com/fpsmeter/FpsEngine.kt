@@ -14,15 +14,17 @@ object FpsEngine {
         return fgRegex.find(out)?.groupValues?.get(1)
     }
 
-    /** Layer SurfaceFlinger milik game; pilih yang paling baru menampilkan frame. */
-    fun pickLayer(pkg: String): String? {
-        val cands = ShizukuBridge.exec("dumpsys SurfaceFlinger --list")
-            .lines().map { it.trim() }
-            .filter { it.contains("$pkg/") && !it.startsWith("Background") }
+    /** Semua layer yang namanya memuat nama paket (bukan awalan paket lain), SurfaceView lebih dulu. */
+    fun layerCandidates(pkg: String, list: String = ShizukuBridge.exec("dumpsys SurfaceFlinger --list")): List<String> {
+        val re = Regex(Regex.escape(pkg) + "(?![\\w.])")
+        return list.lines().map { it.trim() }
+            .filter { re.containsMatchIn(it) && !it.startsWith("Background") && !it.startsWith("Bounds for") }
             .sortedByDescending { it.startsWith("SurfaceView") }
-            .take(4)
-        return cands.maxByOrNull { readFrames(it).maxOrNull() ?: 0L }
     }
+
+    /** Layer SurfaceFlinger milik game; pilih yang paling baru menampilkan frame. */
+    fun pickLayer(pkg: String): String? =
+        layerCandidates(pkg).take(10).maxByOrNull { readFrames(it).maxOrNull() ?: 0L }
 
     /** Refresh rate layar + timestamp present dari ~127 frame terakhir. */
     fun read(layer: String): Latency =
@@ -33,13 +35,18 @@ object FpsEngine {
     fun parseLatency(out: String): Latency {
         val period = out.lineSequence().firstOrNull()?.trim()?.toLongOrNull() ?: 0L
         val hz = if (period > 0) (1e9 / period).roundToInt() else 0
-        val res = ArrayList<Long>()
+        // Kolom: 0 = diminta tampil, 1 = benar-benar tampil, 2 = frame siap.
+        // Sebagian game tidak mengisi kolom 1, jadi kolom lain dipakai sebagai cadangan.
+        val cols = Array(3) { ArrayList<Long>() }
         for (line in out.lineSequence().drop(1)) {
             val p = line.trim().split(Regex("\\s+"))
             if (p.size < 3) continue
-            val t = p[1].toLongOrNull() ?: continue
-            if (t > 0 && t != Long.MAX_VALUE) res.add(t)
+            for (c in 0..2) {
+                val t = p[c].toLongOrNull() ?: continue
+                if (t > 0 && t != Long.MAX_VALUE) cols[c].add(t)
+            }
         }
+        val res = listOf(1, 2, 0).map { cols[it] }.firstOrNull { it.size >= 2 } ?: cols[1]
         return Latency(if (hz in 20..260) hz else 0, res.toLongArray())
     }
 }

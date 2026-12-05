@@ -414,6 +414,20 @@ fun HomeTab() {
                 contentColor = if (running) Ink else OnAccent
             )
         ) { Text(if (running) tr("Hentikan monitor", "Stop monitor") else tr("Mulai monitor", "Start monitor"), fontWeight = FontWeight.Bold) }
+        val diag by Diagnostics.status.collectAsState()
+        androidx.compose.material3.OutlinedButton(
+            onClick = { Diagnostics.start(ctx) },
+            enabled = sh == ShizukuState.READY,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text(tr("Diagnostik FPS", "FPS diagnostics"), color = Accent) }
+        Text(
+            if (diag.isNotEmpty()) diag else tr(
+                "FPS game terbaca 0? Tekan, buka game dalam 15 dtk, lalu kirim file hasilnya.",
+                "FPS reads 0 in a game? Tap, open the game within 15 s, then send the result file."
+            ),
+            color = Muted, fontSize = 12.sp
+        )
         SystemDashboard()
     }
 }

@@ -219,7 +219,7 @@ class MonitorService : Service() {
                 lastThermal = thermalState
 
                 if (p != null && (show || record)) {
-                    if (layer == null || zeros >= 6) {
+                    if (layer == null || zeros >= 4) {
                         layer = FpsEngine.pickLayer(p); zeros = 0; tracker.reset()
                     }
                     val l = layer
